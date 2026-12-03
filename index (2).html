@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg">
+<title>Pointage</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:#0f172a;color:#e2e8f0;padding:12px;max-width:560px;margin:auto}
+h1{font-size:20px;margin:4px 0 12px}button,input,select,textarea{font:inherit;border-radius:10px;border:1px solid #334155;background:#1e293b;color:inherit;padding:10px}
+button{cursor:pointer}.big{width:100%;padding:22px;font-size:22px;font-weight:700;background:#16a34a;border:0;color:#fff}.big.out{background:#dc2626}
+.row{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}.row>*{flex:1}
+.card{background:#1e293b;border-radius:12px;padding:10px 12px;margin:8px 0}.d{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sun{color:#fbbf24;font-weight:700}.pos{color:#4ade80}.neg{color:#f87171}.small{font-size:13px;color:#94a3b8}
+.tot{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.tot b{display:block;font-size:20px}
+dialog{background:#1e293b;color:#e2e8f0;border:0;border-radius:14px;width:92%;max-width:420px}dialog::backdrop{background:#000a}
+label{display:block;margin:8px 0 2px;font-size:13px;color:#94a3b8}dialog input,dialog textarea{width:100%}
+details{margin-top:14px}summary{cursor:pointer;color:#94a3b8}
+</style></head><body>
+<h1>⏱️ Pointage</h1>
+<button id="btn" class="big"></button>
+<div id="st" class="small" style="margin:6px 0"></div>
+<div class="row"><input type="month" id="mois"><button id="add">＋ Ajouter</button></div>
+<div class="card tot"><div><b id="t1"></b>Total</div><div><b id="t2"></b>Heures supp</div><div><b id="t3"></b>Dimanches</div></div>
+<div id="list"></div>
+<div class="row"><button id="mail">📧 Envoyer par mail</button><button id="csv">📄 CSV</button></div>
+<details><summary>💾 Sauvegarde & réglages</summary>
+<div class="row"><button id="exp">Export JSON</button><button id="imp">Import JSON</button></div>
+<div class="row"><button id="ghs">☁️ Sauver sur GitHub</button><button id="ghr">☁️ Restaurer</button></div>
+<label>Heures normales par jour (40h/sem = 8)</label><input id="cday" type="number" step="0.1">
+<label>Repo GitHub privé de sauvegarde (ex: pseudo/pointage-data)</label><input id="crepo" placeholder="pseudo/repo">
+<label>Token GitHub (droit Contents: write sur ce repo)</label><input id="ctok" type="password">
+<div class="small" style="margin-top:6px">Données stockées sur ton téléphone. Pense à sauvegarder régulièrement.</div></details>
+<input type="file" id="file" accept=".json" hidden>
+<dialog id="dlg"><div>
+<label>Date</label><input type="date" id="fd"><label>Arrivée</label><input type="time" id="fi">
+<label>Départ (vide = en cours)</label><input type="time" id="fo"><label>Pause (minutes)</label><input type="number" id="fp" value="0">
+<label>Note</label><textarea id="fn" rows="2"></textarea>
+<div class="row"><button id="fs" style="background:#16a34a;border:0">Enregistrer</button><button id="fdel" style="background:#dc2626;border:0">Suppr.</button><button id="fc">Annuler</button></div></div></dialog>
+<script>
+const $=s=>document.querySelector(s),pad=n=>String(n).padStart(2,'0');
+let S=JSON.parse(localStorage.getItem('pt')||'null')||{e:[],c:{day:8,repo:'',tok:''}},edit=null;
+const save=()=>{localStorage.setItem('pt',JSON.stringify(S));render()};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const now=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+const mins=t=>{const[h,m]=t.split(':');return+h*60+ +m};
+const net=e=>{if(!e.out)return 0;let d=mins(e.out)-mins(e.in);if(d<0)d+=1440;return Math.max(0,d-(+e.pause||0))};
+const isSun=d=>new Date(d+'T12:00').getDay()==0;
+const fmt=m=>{const s=m<0?'-':'';m=Math.abs(Math.round(m));return s+Math.floor(m/60)+'h'+pad(m%60)};
+const jour=d=>new Date(d+'T12:00').toLocaleDateString('fr-BE',{weekday:'short',day:'2-digit',month:'2-digit'});
+function days(){const m=$('#mois').value,g={};S.e.filter(e=>e.date.startsWith(m)).sort((a,b)=>(a.date+a.in).localeCompare(b.date+b.in)).forEach(e=>(g[e.date]=g[e.date]||[]).push(e));
+return Object.keys(g).sort().map(d=>{const n=g[d].reduce((s,e)=>s+net(e),0),sun=isSun(d);return{d,es:g[d],n,sun,ot:n-(sun?0:S.c.day*60)}})}
+function render(){const open=S.e.find(e=>!e.out);const b=$('#btn');
+b.textContent=open?'🔴 Pointer le DÉPART':'🟢 Pointer l\'ARRIVÉE';b.className='big'+(open?' out':'');
+$('#st').textContent=open?`En cours depuis ${open.in} (${jour(open.date)})`:'Pas de session en cours';
+const D=days();$('#t1').textContent=fmt(D.reduce((s,x)=>s+x.n,0));
+const ot=D.reduce((s,x)=>s+x.ot,0);$('#t2').textContent=fmt(ot);$('#t2').className=ot>=0?'pos':'neg';
+$('#t3').textContent=D.filter(x=>x.sun).length;
+$('#list').innerHTML=D.map(x=>`<div class="card"><div class="d"><b class="${x.sun?'sun':''}">${jour(x.d)}${x.sun?' ☀️ DIMANCHE':''}</b><span>${fmt(x.n)} <span class="${x.ot>=0?'pos':'neg'}">(${x.ot>=0?'+':''}${fmt(x.ot)})</span></span></div>`+
+x.es.map(e=>`<div class="small" data-id="${e.id}" style="padding:6px 0;cursor:pointer">✏️ ${e.in} → ${e.out||'en cours'}${e.pause?' · pause '+e.pause+'min':''}${e.note?' · '+e.note:''}</div>`).join('')+'</div>').join('')||'<div class="small">Aucun pointage ce mois.</div>'}
+function report(){const m=$('#mois').value,D=days();let t=`RAPPORT DE POINTAGE – ${m}\n(heures normales: ${S.c.day}h/jour, dimanche = 100% en supp)\n\n`;
+D.forEach(x=>{t+=`${jour(x.d)}${x.sun?' [DIMANCHE]':''} | `+x.es.map(e=>`${e.in}→${e.out||'?'}${e.pause?' (pause '+e.pause+'min)':''}`).join(' + ')+` | ${fmt(x.n)} | supp ${x.ot>=0?'+':''}${fmt(x.ot)}\n`});
+t+=`\nTOTAL: ${fmt(D.reduce((s,x)=>s+x.n,0))}\nHEURES SUPP: ${fmt(D.reduce((s,x)=>s+x.ot,0))}\nJOURS TRAVAILLÉS: ${D.length}\nDIMANCHES TRAVAILLÉS: ${D.filter(x=>x.sun).length}\n`;return t}
+function csv(){let t='Date;Jour;Arrivée;Départ;Pause(min);Net(min);Dimanche;Note\n';
+S.e.filter(e=>e.date.startsWith($('#mois').value)).sort((a,b)=>a.date.localeCompare(b.date)).forEach(e=>t+=[e.date,jour(e.date).split(' ')[0],e.in,e.out,e.pause||0,net(e),isSun(e.date)?'oui':'non',(e.note||'').replace(/;/g,',')].join(';')+'\n');return t}
+async function share(name,text,type){const f=new File([text],name,{type});
+if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name});return}catch(e){if(e.name=='AbortError')return}}
+const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;a.click()}
+$('#btn').onclick=()=>{const o=S.e.find(e=>!e.out);if(o){o.out=now()}else S.e.push({id:Date.now()+'',date:today(),in:now(),out:'',pause:0,note:''});save()};
+function openF(e){edit=e;$('#fd').value=e.date;$('#fi').value=e.in;$('#fo').value=e.out;$('#fp').value=e.pause||0;$('#fn').value=e.note||'';$('#fdel').style.display=S.e.includes(e)?'':'none';$('#dlg').showModal()}
+$('#add').onclick=()=>openF({id:Date.now()+'',date:today(),in:'09:30',out:'18:00',pause:30,note:''});
+$('#list').onclick=ev=>{const id=ev.target.closest('[data-id]')?.dataset.id;if(id)openF(S.e.find(e=>e.id==id))};
+$('#fs').onclick=()=>{if(!$('#fd').value||!$('#fi').value)return alert('Date et arrivée requises');
+Object.assign(edit,{date:$('#fd').value,in:$('#fi').value,out:$('#fo').value,pause:+$('#fp').value||0,note:$('#fn').value});if(!S.e.includes(edit))S.e.push(edit);$('#dlg').close();save()};
+$('#fdel').onclick=()=>{if(confirm('Supprimer ?')){S.e=S.e.filter(e=>e!==edit);$('#dlg').close();save()}};
+$('#fc').onclick=()=>$('#dlg').close();
+$('#mois').onchange=render;
+$('#mail').onclick=async()=>{const r=report();await share(`pointage-${$('#mois').value}.csv`,csv(),'text/csv');location.href='mailto:?subject='+encodeURIComponent('Pointage '+$('#mois').value)+'&body='+encodeURIComponent(r)};
+$('#csv').onclick=()=>share(`pointage-${$('#mois').value}.csv`,csv(),'text/csv');
+$('#exp').onclick=()=>share(`pointage-backup-${today()}.json`,JSON.stringify(S.e,null,1),'application/json');
+$('#imp').onclick=()=>$('#file').click();
+$('#file').onchange=async ev=>{try{const a=JSON.parse(await ev.target.files[0].text());if(Array.isArray(a)&&confirm('Remplacer les données par cette sauvegarde ?')){S.e=a;save()}}catch(e){alert('Fichier invalide')}};
+['day','repo','tok'].forEach(k=>{const i=$('#c'+k);i.value=S.c[k];i.onchange=()=>{S.c[k]=k=='day'?+i.value||8:i.value.trim();save()}});
+const gh=()=>{if(!S.c.repo||!S.c.tok){alert('Renseigne repo + token');return null}return{u:`https://api.github.com/repos/${S.c.repo}/contents/pointage.json`,h:{Authorization:'Bearer '+S.c.tok,Accept:'application/vnd.github+json'}}};
+$('#ghs').onclick=async()=>{const g=gh();if(!g)return;try{let sha;const r=await fetch(g.u,{headers:g.h});if(r.ok)sha=(await r.json()).sha;
+const p=await fetch(g.u,{method:'PUT',headers:g.h,body:JSON.stringify({message:'backup '+new Date().toISOString(),content:btoa(unescape(encodeURIComponent(JSON.stringify(S.e,null,1)))),sha})});alert(p.ok?'Sauvegardé ✅':'Erreur '+p.status)}catch(e){alert('Pas de connexion')}};
+$('#ghr').onclick=async()=>{const g=gh();if(!g)return;try{const r=await fetch(g.u,{headers:g.h});if(!r.ok)return alert('Erreur '+r.status);
+const a=JSON.parse(decodeURIComponent(escape(atob((await r.json()).content.replace(/\n/g,'')))));if(confirm(a.length+' pointages trouvés. Remplacer ?')){S.e=a;save()}}catch(e){alert('Erreur')}};
+$('#mois').value=today().slice(0,7);render();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
